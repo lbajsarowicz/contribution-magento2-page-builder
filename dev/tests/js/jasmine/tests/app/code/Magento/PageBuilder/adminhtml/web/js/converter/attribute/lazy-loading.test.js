@@ -21,6 +21,17 @@ define([
                 expect(model.fromDom('lazy')).toBe('1');
             });
 
+            it('Should preserve lazy loading for case-insensitive attribute values', function () {
+                ['LAZY', 'Lazy'].forEach(function (value) {
+                    var enabled = model.fromDom(value);
+
+                    expect(enabled).toBe('1');
+                    expect(model.toDom('lazy_loading', {
+                        lazy_loading: enabled
+                    })).toBe('lazy');
+                });
+            });
+
             it('Should return "0" when the attribute is absent', function () {
                 expect(model.fromDom(null)).toBe('0');
                 expect(model.fromDom(undefined)).toBe('0');

@@ -1,3 +1,7 @@
+/**
+ * Copyright 2026 Adobe
+ * All Rights Reserved.
+ */
 /*eslint-disable */
 /* jscs:disable */
 define(["Magento_PageBuilder/js/utils/object"], function (_object) {
@@ -16,23 +20,9 @@ define(["Magento_PageBuilder/js/utils/object"], function (_object) {
 
     var _proto = LazyLoading.prototype;
 
-    /**
-     * Convert value to internal format
-     *
-     * @param value string
-     * @returns {string}
-     */
     _proto.fromDom = function fromDom(value) {
-      return "lazy" === value ? "1" : "0";
-    }
-    /**
-     * Convert value to knockout format
-     *
-     * @param name string
-     * @param data DataObject
-     * @returns {string | boolean}
-     */
-    ;
+      return typeof value === "string" && value.toLowerCase() === "lazy" ? "1" : "0";
+    };
 
     _proto.toDom = function toDom(name, data) {
       var value = (0, _object.get)(data, name);
