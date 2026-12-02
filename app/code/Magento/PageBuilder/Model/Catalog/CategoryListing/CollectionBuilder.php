@@ -8,8 +8,8 @@ declare(strict_types=1);
 
 namespace Magento\PageBuilder\Model\Catalog\CategoryListing;
 
-use Magento\Catalog\Model\Category;
 use Magento\Catalog\Api\CategoryRepositoryInterface;
+use Magento\Catalog\Model\Category;
 use Magento\Catalog\Model\Config;
 use Magento\Catalog\Model\Layer\CategoryFactory;
 use Magento\Catalog\Model\ResourceModel\Product\Collection;
@@ -17,13 +17,16 @@ use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\Registry;
 use Magento\Framework\View\Element\AbstractBlock;
-use Magento\PageBuilder\Model\Catalog\Sorting;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
 
 /**
- * Builds the category listing product collection through the storefront catalog layer
+ * Builds the category listing product collection through the storefront catalog layer of the current store
+ *
+ * The caller keeps the store current until the collection is loaded: the search request and the price scope
+ * are resolved from the current store when the collection loads, not when it is built.
  *
  * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
  */
@@ -31,49 +34,24 @@ class CollectionBuilder
 {
     public const PREPARE_EVENT = 'pagebuilder_products_category_listing_prepare';
 
+    /**
+     * Sort options the search engine can apply, as [field, direction] per Page Builder sort key
+     */
+    public const SORT_ORDERS = [
+        'position' => ['position', 'asc'],
+        'name_ascending' => ['name', 'asc'],
+        'name_descending' => ['name', 'desc'],
+        'price_low_to_high' => ['price', 'asc'],
+        'price_high_to_low' => ['price', 'desc'],
+    ];
+
     private const XML_PATH_DEFAULT_SORT_BY = 'catalog/frontend/default_sort_by';
 
     private const POSITION_ORDER = 'position';
 
-    /**
-     * @var CategoryFactory
-     */
-    private $layerFactory;
+    private const CATEGORY_DEFAULT_DIRECTION = 'asc';
 
-    /**
-     * @var CategoryRepositoryInterface
-     */
-    private $categoryRepository;
-
-    /**
-     * @var Config
-     */
-    private $catalogConfig;
-
-    /**
-     * @var ScopeConfigInterface
-     */
-    private $scopeConfig;
-
-    /**
-     * @var StoreManagerInterface
-     */
-    private $storeManager;
-
-    /**
-     * @var ManagerInterface
-     */
-    private $eventManager;
-
-    /**
-     * @var Sorting
-     */
-    private $sorting;
-
-    /**
-     * @var CollectionFactory
-     */
-    private $productCollectionFactory;
+    private const CURRENT_CATEGORY = 'current_category';
 
     /**
      * @param CategoryFactory $layerFactory
@@ -82,49 +60,40 @@ class CollectionBuilder
      * @param ScopeConfigInterface $scopeConfig
      * @param StoreManagerInterface $storeManager
      * @param ManagerInterface $eventManager
-     * @param Sorting $sorting
      * @param CollectionFactory $productCollectionFactory
+     * @param Registry $registry
      */
     public function __construct(
-        CategoryFactory $layerFactory,
-        CategoryRepositoryInterface $categoryRepository,
-        Config $catalogConfig,
-        ScopeConfigInterface $scopeConfig,
-        StoreManagerInterface $storeManager,
-        ManagerInterface $eventManager,
-        Sorting $sorting,
-        CollectionFactory $productCollectionFactory
+        private readonly CategoryFactory $layerFactory,
+        private readonly CategoryRepositoryInterface $categoryRepository,
+        private readonly Config $catalogConfig,
+        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly StoreManagerInterface $storeManager,
+        private readonly ManagerInterface $eventManager,
+        private readonly CollectionFactory $productCollectionFactory,
+        private readonly Registry $registry
     ) {
-        $this->layerFactory = $layerFactory;
-        $this->categoryRepository = $categoryRepository;
-        $this->catalogConfig = $catalogConfig;
-        $this->scopeConfig = $scopeConfig;
-        $this->storeManager = $storeManager;
-        $this->eventManager = $eventManager;
-        $this->sorting = $sorting;
-        $this->productCollectionFactory = $productCollectionFactory;
     }
 
     /**
      * Build the product collection a category page would render for the given category
      *
+     * A null page size leaves the collection unlimited for counting; a non-positive page size lists no products.
+     * A sort order outside SORT_ORDERS, including an empty one, applies the category default sorting.
+     *
      * @param int $categoryId
      * @param string|null $sortOrder
      * @param int|null $pageSize
-     * @param int|null $storeId
      * @param AbstractBlock|null $block
-     * @return Collection
-     * @throws NoSuchEntityException
      */
     public function build(
         int $categoryId,
         ?string $sortOrder = null,
         ?int $pageSize = null,
-        ?int $storeId = null,
         ?AbstractBlock $block = null
     ): Collection {
-        $storeId = $storeId ?? (int)$this->storeManager->getStore()->getId();
-        $category = $this->getCategory($categoryId, $storeId);
+        $storeId = (int)$this->storeManager->getStore()->getId();
+        $category = $pageSize === null || $pageSize > 0 ? $this->getCategory($categoryId, $storeId) : null;
 
         if ($category === null) {
             return $this->productCollectionFactory->create()->addIdFilter([0]);
@@ -142,13 +111,22 @@ class CollectionBuilder
             ]
         );
 
-        $layer->setCurrentCategory($category);
+        // Out-of-stock sorting plugins read the category to sort for from the registry, not from the collection
+        $previousCategory = $this->registry->registry(self::CURRENT_CATEGORY);
+        $this->registry->unregister(self::CURRENT_CATEGORY);
+        $this->registry->register(self::CURRENT_CATEGORY, $category);
 
-        $collection = $layer->getProductCollection();
-        $collection->setStoreId($storeId);
-        $collection->addCategoryFilter($category);
-
-        $this->applySorting($collection, $category, $sortOrder, $storeId);
+        try {
+            $layer->setCurrentCategory($category);
+            $collection = $layer->getProductCollection();
+            $collection->addCategoryFilter($category);
+            $this->applySorting($collection, $category, $sortOrder, $storeId);
+        } finally {
+            $this->registry->unregister(self::CURRENT_CATEGORY);
+            if ($previousCategory !== null) {
+                $this->registry->register(self::CURRENT_CATEGORY, $previousCategory);
+            }
+        }
 
         if ($pageSize !== null) {
             $collection->setPageSize($pageSize)->setCurPage(1);
@@ -162,7 +140,6 @@ class CollectionBuilder
      *
      * @param int $categoryId
      * @param int $storeId
-     * @return Category|null
      */
     private function getCategory(int $categoryId, int $storeId): ?Category
     {
@@ -190,7 +167,6 @@ class CollectionBuilder
      * @param Category $category
      * @param string|null $sortOrder
      * @param int $storeId
-     * @return void
      */
     private function applySorting(
         Collection $collection,
@@ -198,21 +174,21 @@ class CollectionBuilder
         ?string $sortOrder,
         int $storeId
     ): void {
-        if (!empty($sortOrder) && $this->sorting->getSortingInstance($sortOrder) !== null) {
-            $this->sorting->applySorting($sortOrder, $collection);
-            return;
-        }
-
-        $order = $this->resolveCategoryOrder($category, $storeId);
-
-        if ($order === null) {
-            return;
-        }
-
-        if ($order === self::POSITION_ORDER) {
-            $collection->addAttributeToSort(self::POSITION_ORDER, 'asc');
+        if ($sortOrder !== null && isset(self::SORT_ORDERS[$sortOrder])) {
+            [$field, $direction] = self::SORT_ORDERS[$sortOrder];
         } else {
-            $collection->setOrder($order, 'asc');
+            $field = $this->resolveCategoryOrder($category, $storeId);
+            $direction = self::CATEGORY_DEFAULT_DIRECTION;
+        }
+
+        if ($field === null) {
+            return;
+        }
+
+        if ($field === self::POSITION_ORDER) {
+            $collection->addAttributeToSort($field, $direction);
+        } else {
+            $collection->setOrder($field, $direction);
         }
     }
 
@@ -221,7 +197,6 @@ class CollectionBuilder
      *
      * @param Category $category
      * @param int $storeId
-     * @return string|null
      */
     private function resolveCategoryOrder(Category $category, int $storeId): ?string
     {

@@ -127,12 +127,11 @@ export default class Preview extends BasePreview {
         if (this.hasDataChanged(this.previousData, data)) {
             this.displayPreview(false);
 
-            const hasCategoryListing = data.condition_option === "category_listing" &&
-                typeof data.category_listing === "string" && data.category_listing.length > 0;
+            const source = data.condition_option === "category_listing"
+                ? data.category_listing
+                : data.conditions_encoded;
 
-            if (!hasCategoryListing &&
-                ((typeof data.conditions_encoded !== "string") || data.conditions_encoded.length === 0)
-            ) {
+            if ((typeof source !== "string") || source.length === 0) {
                 this.placeholderText(this.messages.EMPTY);
 
                 return;
@@ -145,6 +144,7 @@ export default class Preview extends BasePreview {
                 data: {
                     role: this.config.name,
                     directive: this.data.main.html(),
+                    store_id: $("[data-role=\"store-view-id\"]").val() || "0",
                 },
             };
 

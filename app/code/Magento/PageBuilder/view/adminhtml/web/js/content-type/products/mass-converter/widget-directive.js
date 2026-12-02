@@ -41,6 +41,7 @@ define(["Magento_PageBuilder/js/mass-converter/widget-directive-abstract", "Mage
 
       if (data.condition_option === "category_listing") {
         data.category_listing = this.decodeWysiwygCharacters(this.decodeHtmlCharacters(attributes.category_id || attributes.condition_option_value || ""));
+        data.category_listing_sort_order = attributes.sort_order || "";
         data.conditions_encoded = "";
         return data;
       }
@@ -93,7 +94,7 @@ define(["Magento_PageBuilder/js/mass-converter/widget-directive-abstract", "Mage
       return data;
     }
     /**
-     * Convert a category listing selection to the widget directive; this option produces no conditions
+     * Convert a category listing selection to the widget directive, or clear the directive without a category
      *
      * @param {object} data
      * @param {object} config
@@ -105,6 +106,7 @@ define(["Magento_PageBuilder/js/mass-converter/widget-directive-abstract", "Mage
       var categoryId = data.category_listing;
 
       if (typeof categoryId !== "string" || categoryId.length === 0) {
+        (0, _object.set)(data, config.html_variable, "");
         return data;
       }
 
@@ -121,8 +123,8 @@ define(["Magento_PageBuilder/js/mass-converter/widget-directive-abstract", "Mage
         type_name: "Catalog Products List"
       };
 
-      if (data.sort_order) {
-        attributes.sort_order = data.sort_order;
+      if (data.category_listing_sort_order) {
+        attributes.sort_order = data.category_listing_sort_order;
       }
 
       (0, _object.set)(data, config.html_variable, this.buildDirective(attributes));

@@ -10,6 +10,7 @@ namespace Magento\PageBuilder\Block\Catalog\Product;
 
 use Magento\Catalog\Block\Product\Context;
 use Magento\Catalog\Model\Category;
+use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Visibility;
 use Magento\Catalog\Model\ResourceModel\Product\Collection;
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
@@ -34,14 +35,9 @@ use Magento\Widget\Helper\Conditions;
 class CategoryListing extends ProductsList
 {
     /**
-     * @var CollectionBuilder
-     */
-    private $collectionBuilder;
-
-    /**
      * @var Collection|null
      */
-    private $builtCollection;
+    private ?Collection $builtCollection = null;
 
     /**
      * @param Context $context
@@ -70,7 +66,7 @@ class CategoryListing extends ProductsList
         SqlBuilder $sqlBuilder,
         Rule $rule,
         Conditions $conditionsHelper,
-        CollectionBuilder $collectionBuilder,
+        private readonly CollectionBuilder $collectionBuilder,
         array $data = [],
         ?Json $json = null,
         ?LayoutFactory $layoutFactory = null,
@@ -79,8 +75,6 @@ class CategoryListing extends ProductsList
         ?OptionsData $optionsData = null,
         ?CategoryConditionProcessor $categoryConditionProcessor = null
     ) {
-        $this->collectionBuilder = $collectionBuilder;
-
         parent::__construct(
             $context,
             $productCollectionFactory,
@@ -118,8 +112,7 @@ class CategoryListing extends ProductsList
             $this->builtCollection = $this->collectionBuilder->build(
                 $this->resolveCategoryId(),
                 $sortOrder === null ? null : (string)$sortOrder,
-                (int)$this->getProductsCount(),
-                $this->getStoreId(),
+                $this->getPageSize(),
                 $this
             );
         }
@@ -149,6 +142,7 @@ class CategoryListing extends ProductsList
 
         if ($categoryId > 0) {
             $identities[] = Category::CACHE_TAG . '_' . $categoryId;
+            $identities[] = Product::CACHE_PRODUCT_CATEGORY_TAG . '_' . $categoryId;
         }
 
         return $identities;
@@ -156,8 +150,6 @@ class CategoryListing extends ProductsList
 
     /**
      * Category to list, from the Page Builder parameter or from the widget chooser value
-     *
-     * @return int
      */
     private function resolveCategoryId(): int
     {
@@ -173,14 +165,12 @@ class CategoryListing extends ProductsList
     }
 
     /**
-     * Store the collection has to be built for
-     *
-     * @return int|null
+     * Number of products to list; zero for a value that is not a positive integer
      */
-    private function getStoreId(): ?int
+    private function getPageSize(): int
     {
-        $storeId = $this->getData('store_id');
+        $productsCount = filter_var($this->getProductsCount(), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
-        return $storeId === null ? null : (int)$storeId;
+        return $productsCount === false ? 0 : $productsCount;
     }
 }

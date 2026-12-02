@@ -13,6 +13,7 @@ use Magento\Backend\App\Action\Context;
 use Magento\CatalogWidget\Controller\Adminhtml\Product\Widget;
 use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\Controller\Result\JsonFactory;
+use Magento\PageBuilder\Model\Catalog\ProductTotals as TotalsModel;
 
 /**
  * Returns the number of products that match the provided conditions
@@ -50,16 +51,18 @@ class ProductTotals extends Widget implements HttpPostActionInterface
      */
     public function execute()
     {
-        $conditions = (string)$this->getRequest()->getParam('conditionValue');
-        $conditionOption = $this->getRequest()->getParam('conditionOption');
-        $categoryId = $this->getRequest()->getParam('categoryId');
+        $request = $this->getRequest();
 
         try {
-            $response = $this->productTotals->getProductTotals(
-                $conditions,
-                $conditionOption === null ? null : (string)$conditionOption,
-                $categoryId === null ? null : (int)$categoryId
-            );
+            if ($request->getParam('conditionOption') === TotalsModel::CONDITION_OPTION_CATEGORY_LISTING) {
+                $storeId = $request->getParam('storeId');
+                $response = $this->productTotals->getCategoryListingTotals(
+                    (int)$request->getParam('categoryId'),
+                    $storeId === null || $storeId === '' ? null : (int)$storeId
+                );
+            } else {
+                $response = $this->productTotals->getProductTotals((string)$request->getParam('conditionValue'));
+            }
         } catch (Exception $e) {
             $response = [
                 'total' => 0,

@@ -71,7 +71,7 @@
             <argument name="category" value="$$createCategory.name$$"/>
         </actionGroup>
         <actionGroup ref="selectSlideOutPanelFieldGeneral" stepKey="enterSortBy">
-            <argument name="property" value="PageBuilderProductsSortByNameAscending"/>
+            <argument name="property" value="PageBuilderProductsCategoryListingSortByNameAscending"/>
         </actionGroup>
         <actionGroup ref="fillSlideOutPanelFieldGeneral" stepKey="enterProductsCount">
             <argument name="property" value="PageBuilderProductsCountPropertyFive"/>

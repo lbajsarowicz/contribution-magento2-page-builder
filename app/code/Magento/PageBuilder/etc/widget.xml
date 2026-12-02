@@ -34,7 +34,7 @@
                 <value>10</value>
             </parameter>
             <parameter name="sort_order" xsi:type="select" required="false" visible="true" sort_order="30"
-                       source_model="Magento\PageBuilder\Model\Catalog\Sorting\Options">
+                       source_model="Magento\PageBuilder\Model\Catalog\CategoryListing\SortOptions">
                 <label translate="true">Sort Order</label>
             </parameter>
             <parameter name="template" xsi:type="select" required="true" visible="true" sort_order="40">

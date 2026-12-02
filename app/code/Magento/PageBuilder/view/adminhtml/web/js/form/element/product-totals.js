@@ -112,9 +112,10 @@ define([
                 ajaxData = {
                     conditionOption: this.conditionOption,
                     conditionValue: '',
-                    categoryId: this.categoryId || ''
+                    categoryId: this.categoryId || '',
+                    storeId: $('[data-role="store-view-id"]').val() || '0'
                 };
-                conditionsSignature = this.conditionOption + ':' + ajaxData.categoryId;
+                conditionsSignature = [this.conditionOption, ajaxData.categoryId, ajaxData.storeId].join(':');
 
                 if (this.previousConditions === conditionsSignature) {
                     return;

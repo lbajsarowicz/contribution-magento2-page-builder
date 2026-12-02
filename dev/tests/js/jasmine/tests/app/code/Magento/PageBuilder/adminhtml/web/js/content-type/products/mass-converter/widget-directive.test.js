@@ -127,7 +127,8 @@ define([
                         products_count: 8,
                         condition_option: 'category_listing',
                         category_listing: '42',
-                        sort_order: 'name_ascending'
+                        category_listing_sort_order: 'name_ascending',
+                        sort_order: 'position'
                     },
                     config = {
                         html_variable: 'myhtml'
@@ -146,10 +147,27 @@ define([
                 expect(result.myhtml).toContain(' condition_option_value="42"');
                 expect(result.myhtml).toContain(' category_id="42"');
                 expect(result.myhtml).toContain(' sort_order="name_ascending"');
+                expect(result.myhtml).not.toContain(' sort_order="position"');
                 expect(result.myhtml).toContain(' type_name="Catalog Products List"');
                 expect(result.myhtml).not.toContain('conditions_encoded');
             });
-            it('Should emit nothing for category listing without a selected category', function () {
+            it('Should not add sort_order for the category default order', function () {
+                var data = {
+                        products_count: 8,
+                        condition_option: 'category_listing',
+                        category_listing: '42',
+                        category_listing_sort_order: '',
+                        sort_order: 'position'
+                    },
+                    config = {
+                        html_variable: 'myhtml'
+                    },
+                    result = model.toDom(data, config);
+
+                expect(result.myhtml).toContain(' category_id="42"');
+                expect(result.myhtml).not.toContain('sort_order');
+            });
+            it('Should leave no directive for category listing without a selected category', function () {
                 var data = {
                         products_count: 8,
                         condition_option: 'category_listing'
@@ -159,8 +177,41 @@ define([
                     },
                     result = model.toDom(data, config);
 
-                expect(result.myhtml).toBe(undefined);
+                expect(result.myhtml).toBe('');
             });
+            it('Should clear a saved category listing directive when the category is removed', function () {
+                var config = {
+                        html_variable: 'myhtml'
+                    },
+                    data = model.fromDom({
+                        myhtml: '{{widget products_count="8" condition_option="category_listing" ' +
+                            'condition_option_value="42" category_id="42"}}'
+                    }, config),
+                    result;
+
+                data.category_listing = '';
+                result = model.toDom(data, config);
+
+                expect(result.myhtml).toBe('');
+            });
+            it('Should clear a directive of another source when switching to category listing without a category',
+                function () {
+                    var config = {
+                            html_variable: 'myhtml'
+                        },
+                        data = model.fromDom({
+                            myhtml: '{{widget products_count="8" condition_option="sku" ' +
+                                'condition_option_value="sku1" conditions_encoded="^[]"}}'
+                        }, config),
+                        result;
+
+                    data.condition_option = 'category_listing';
+                    data.category_listing = '';
+                    result = model.toDom(data, config);
+
+                    expect(result.myhtml).toBe('');
+                }
+            );
         });
         describe('fromDom', function () {
             it('Should parse regular properties without conditions_encoded', function () {
@@ -218,7 +269,20 @@ define([
                 expect(result.condition_option).toBe('category_listing');
                 expect(result.category_listing).toBe('42');
                 expect(result.conditions_encoded).toBe('');
-                expect(result.sort_order).toBe('name_ascending');
+                expect(result.category_listing_sort_order).toBe('name_ascending');
+            });
+            it('Should read a category listing directive without sort_order as the category default', function () {
+                var config = {
+                        html_variable: 'myhtml'
+                    },
+                    attributes = {
+                        myhtml: '{{widget products_count="8" condition_option="category_listing" ' +
+                            'condition_option_value="42" category_id="42"}}'
+                    },
+                    result = model.fromDom(attributes, config);
+
+                expect(result.category_listing).toBe('42');
+                expect(result.category_listing_sort_order).toBe('');
             });
         });
     });

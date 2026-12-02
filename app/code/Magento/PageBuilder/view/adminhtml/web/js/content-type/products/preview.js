@@ -119,9 +119,9 @@ define(["jquery", "knockout", "mage/translate", "Magento_PageBuilder/js/events",
 
       if (this.hasDataChanged(this.previousData, data)) {
         this.displayPreview(false);
-        var hasCategoryListing = data.condition_option === "category_listing" && typeof data.category_listing === "string" && data.category_listing.length > 0;
+        var source = data.condition_option === "category_listing" ? data.category_listing : data.conditions_encoded;
 
-        if (!hasCategoryListing && (typeof data.conditions_encoded !== "string" || data.conditions_encoded.length === 0)) {
+        if (typeof source !== "string" || source.length === 0) {
           this.placeholderText(this.messages.EMPTY);
           return;
         }
@@ -133,7 +133,8 @@ define(["jquery", "knockout", "mage/translate", "Magento_PageBuilder/js/events",
           method: "POST",
           data: {
             role: this.config.name,
-            directive: this.data.main.html()
+            directive: this.data.main.html(),
+            store_id: (0, _jquery)("[data-role=\"store-view-id\"]").val() || "0"
           }
         };
         this.placeholderText(this.messages.LOADING);

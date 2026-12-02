@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
 /**
- * Copyright 2026 Adobe
- * All Rights Reserved.
+ * Copyright © Magento, Inc. All rights reserved.
+ * See COPYING.txt for license details.
  */
 -->
 <form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -238,7 +238,6 @@
                         <item name="condition" xsi:type="string">position,position_by_sku</item>
                         <item name="sku" xsi:type="string">position</item>
                         <item name="category_ids" xsi:type="string">position_by_sku</item>
-                        <item name="category_listing" xsi:type="string">position_by_sku</item>
                     </item>
                 </item>
             </argument>
@@ -246,11 +245,37 @@
                 <dataType>text</dataType>
                 <label translate="true">Sort By</label>
                 <dataScope>sort_order</dataScope>
+                <imports>
+                    <link name="visible">!${$.parentName}.condition_option:category_listingVisible</link>
+                </imports>
             </settings>
             <formElements>
                 <select>
                     <settings>
                         <options class="Magento\PageBuilder\Model\Catalog\Sorting\Options"/>
+                    </settings>
+                </select>
+            </formElements>
+        </field>
+        <field name="category_listing_sort_order" sortOrder="65" formElement="select">
+            <argument name="data" xsi:type="array">
+                <item name="config" xsi:type="array">
+                    <item name="default" xsi:type="string"/>
+                </item>
+            </argument>
+            <settings>
+                <dataType>text</dataType>
+                <label translate="true">Sort By</label>
+                <dataScope>category_listing_sort_order</dataScope>
+                <visible>false</visible>
+                <imports>
+                    <link name="visible">${$.parentName}.condition_option:category_listingVisible</link>
+                </imports>
+            </settings>
+            <formElements>
+                <select>
+                    <settings>
+                        <options class="Magento\PageBuilder\Model\Catalog\CategoryListing\SortOptions"/>
                     </settings>
                 </select>
             </formElements>

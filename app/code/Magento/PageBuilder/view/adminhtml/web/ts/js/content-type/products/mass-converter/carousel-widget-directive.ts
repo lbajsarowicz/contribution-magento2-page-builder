@@ -36,6 +36,7 @@ export default class WidgetDirective extends BaseWidgetDirective {
             data.category_listing = this.decodeWysiwygCharacters(
                 this.decodeHtmlCharacters(attributes.category_id || attributes.condition_option_value || ""),
             );
+            data.category_listing_sort_order = attributes.sort_order || "";
             data.conditions_encoded = "";
             return data;
         }
@@ -90,7 +91,7 @@ export default class WidgetDirective extends BaseWidgetDirective {
     }
 
     /**
-     * Convert a category listing selection to the widget directive; this option produces no conditions
+     * Convert a category listing selection to the widget directive, or clear the directive without a category
      *
      * @param {object} data
      * @param {object} config
@@ -100,6 +101,7 @@ export default class WidgetDirective extends BaseWidgetDirective {
         const categoryId = data.category_listing;
 
         if (typeof categoryId !== "string" || categoryId.length === 0) {
+            set(data, config.html_variable, "");
             return data;
         }
 
@@ -116,8 +118,8 @@ export default class WidgetDirective extends BaseWidgetDirective {
             type_name: "Catalog Products Carousel",
         } as { [key: string]: any; };
 
-        if (data.sort_order) {
-            attributes.sort_order = data.sort_order;
+        if (data.category_listing_sort_order) {
+            attributes.sort_order = data.category_listing_sort_order;
         }
 
         set(data, config.html_variable, this.buildDirective(attributes));

@@ -22,11 +22,10 @@ use Magento\Framework\EntityManager\MetadataPool;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\PageBuilder\Model\Catalog\CategoryListing\CollectionBuilder;
+use Magento\PageBuilder\Model\Catalog\CategoryListing\StoreResolver;
 use Magento\Rule\Model\Condition\Combine;
 use Magento\Rule\Model\Condition\Sql\Builder;
 use Magento\Store\Model\App\Emulation;
-use Magento\Store\Model\Store;
-use Magento\Store\Model\StoreManagerInterface;
 use Magento\Widget\Helper\Conditions;
 use Zend_Db_Select_Exception;
 
@@ -82,17 +81,17 @@ class ProductTotals
     /**
      * @var CollectionBuilder
      */
-    private CollectionBuilder $categoryListingCollectionBuilder;
+    private readonly CollectionBuilder $categoryListingCollectionBuilder;
 
     /**
      * @var Emulation
      */
-    private Emulation $emulation;
+    private readonly Emulation $emulation;
 
     /**
-     * @var StoreManagerInterface
+     * @var StoreResolver
      */
-    private StoreManagerInterface $storeManager;
+    private readonly StoreResolver $storeResolver;
 
     /**
      * @param CollectionFactory $productCollectionFactory
@@ -105,7 +104,7 @@ class ProductTotals
      * @param CategoryConditionProcessor|null $categoryConditionProcessor
      * @param CollectionBuilder|null $categoryListingCollectionBuilder
      * @param Emulation|null $emulation
-     * @param StoreManagerInterface|null $storeManager
+     * @param StoreResolver|null $storeResolver
      * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
     public function __construct(
@@ -119,7 +118,7 @@ class ProductTotals
         ?CategoryConditionProcessor $categoryConditionProcessor = null,
         ?CollectionBuilder $categoryListingCollectionBuilder = null,
         ?Emulation $emulation = null,
-        ?StoreManagerInterface $storeManager = null
+        ?StoreResolver $storeResolver = null
     ) {
         $this->productCollectionFactory = $productCollectionFactory;
         $this->sqlBuilder = $sqlBuilder;
@@ -133,7 +132,7 @@ class ProductTotals
         $this->categoryListingCollectionBuilder = $categoryListingCollectionBuilder ?: ObjectManager::getInstance()
             ->get(CollectionBuilder::class);
         $this->emulation = $emulation ?: ObjectManager::getInstance()->get(Emulation::class);
-        $this->storeManager = $storeManager ?: ObjectManager::getInstance()->get(StoreManagerInterface::class);
+        $this->storeResolver = $storeResolver ?: ObjectManager::getInstance()->get(StoreResolver::class);
     }
 
     /**
@@ -344,21 +343,12 @@ class ProductTotals
      * Retrieve product totals for collection
      *
      * @param string $conditions
-     * @param string|null $conditionOption
-     * @param int|null $categoryId
      * @return array
      * @throws LocalizedException
      * @throws Zend_Db_Select_Exception
      */
-    public function getProductTotals(
-        string $conditions,
-        ?string $conditionOption = null,
-        ?int $categoryId = null
-    ): array {
-        if ($conditionOption === self::CONDITION_OPTION_CATEGORY_LISTING) {
-            return $this->getCategoryListingTotals((int)$categoryId);
-        }
-
+    public function getProductTotals(string $conditions): array
+    {
         $enabledCount = $this->getEnabledCount($conditions);
         $disabledCount = $this->getDisabledCount($conditions);
         $notVisibleCount = $this->getNotVisibleCount($conditions);
@@ -373,44 +363,27 @@ class ProductTotals
     /**
      * Retrieve totals for the category listing option, counted through the storefront catalog layer
      *
+     * All Store Views (0) and a missing store ID count for the default store view, as the stage preview renders.
+     *
      * @param int $categoryId
-     * @return array
-     * @throws \Exception
+     * @param int|null $storeId
+     * @return array{total: int, disabled: int, notVisible: int}
      */
-    private function getCategoryListingTotals(int $categoryId): array
+    public function getCategoryListingTotals(int $categoryId, ?int $storeId = null): array
     {
-        $storeId = $this->getStorefrontStoreId();
+        $storeId = $this->storeResolver->resolve($storeId);
         $this->emulation->startEnvironmentEmulation($storeId, Area::AREA_FRONTEND, true);
 
         try {
-            $total = $this->categoryListingCollectionBuilder
-                ->build($categoryId, null, null, $storeId)
-                ->getSize();
+            $total = $this->categoryListingCollectionBuilder->build($categoryId)->getSize();
         } finally {
             $this->emulation->stopEnvironmentEmulation();
         }
 
         return [
-            'total' => $total,
+            'total' => (int)$total,
             'disabled' => 0,
             'notVisible' => 0,
         ];
-    }
-
-    /**
-     * Resolve a store view to build the storefront collection for
-     *
-     * @return int
-     * @throws NoSuchEntityException
-     */
-    private function getStorefrontStoreId(): int
-    {
-        $store = $this->storeManager->getStore();
-
-        if ((int)$store->getId() === Store::DEFAULT_STORE_ID) {
-            $store = $this->storeManager->getDefaultStoreView();
-        }
-
-        return $store === null ? Store::DEFAULT_STORE_ID : (int)$store->getId();
     }
 }

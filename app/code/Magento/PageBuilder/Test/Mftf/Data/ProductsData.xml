@@ -115,10 +115,10 @@
         <data key="fieldName">sort_order</data>
         <data key="value">position_by_sku</data>
     </entity>
-    <entity name="PageBuilderProductsSortByNameAscending" type="pagebuilder_products_sorting_types">
+    <entity name="PageBuilderProductsCategoryListingSortByNameAscending" type="pagebuilder_products_sorting_types">
         <data key="name">Sort By</data>
         <data key="section">appearance_fieldset</data>
-        <data key="fieldName">sort_order</data>
+        <data key="fieldName">category_listing_sort_order</data>
         <data key="value">name_ascending</data>
     </entity>
     <!-- Number of Products to Display: Grid Appearance -->
