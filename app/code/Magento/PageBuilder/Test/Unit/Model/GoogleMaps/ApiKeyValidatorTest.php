@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace Magento\PageBuilder\Test\Unit\Model\GoogleMaps;
 
+use Exception;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\HTTP\ClientFactory;
 use Magento\Framework\HTTP\ClientInterface;
@@ -14,6 +15,7 @@ use Magento\Framework\ObjectManagerInterface;
 use Magento\PageBuilder\Model\GoogleMaps\ApiKeyValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 
 class ApiKeyValidatorTest extends TestCase
 {
@@ -22,6 +24,7 @@ class ApiKeyValidatorTest extends TestCase
     {
         $client = $this->createMock(ClientInterface::class);
         $client->expects($this->once())->method('setTimeout')->with(10);
+        $client->expects($this->once())->method('setOption')->with(CURLOPT_SUPPRESS_CONNECT_HEADERS, true);
         $client->expects($this->once())->method('get')->with(
             'https://www.google.com/maps/embed/v1/place?key=' . $encodedKey . '&q=Austin+TX'
         );
@@ -61,9 +64,10 @@ class ApiKeyValidatorTest extends TestCase
     {
         $client = $this->createMock(ClientInterface::class);
         $client->expects($this->once())->method('setTimeout')->with(10);
+        $client->expects($this->once())->method('setOption')->with(CURLOPT_SUPPRESS_CONNECT_HEADERS, true);
         $client->expects($this->once())->method('get')
             ->with('https://www.google.com/maps/embed/v1/place?key=test-key&q=Austin+TX')
-            ->willThrowException(new \Exception('Connection timed out'));
+            ->willThrowException(new Exception('Connection timed out'));
         $client->expects($this->never())->method('getStatus');
         $client->expects($this->never())->method('getBody');
         $factory = $this->createMock(ClientFactory::class);
@@ -83,6 +87,7 @@ class ApiKeyValidatorTest extends TestCase
         $secondClient = $this->createMock(ClientInterface::class);
         foreach ([$firstClient, $secondClient] as $client) {
             $client->expects($this->once())->method('setTimeout')->with(10);
+            $client->expects($this->once())->method('setOption')->with(CURLOPT_SUPPRESS_CONNECT_HEADERS, true);
             $client->expects($this->once())->method('get')
                 ->with('https://www.google.com/maps/embed/v1/place?key=test-key&q=Austin+TX');
             $client->expects($this->once())->method('getStatus')->willReturn(200);
@@ -99,12 +104,13 @@ class ApiKeyValidatorTest extends TestCase
 
     public function testInjectedFactoryDoesNotUseObjectManager(): void
     {
-        $instanceProperty = new \ReflectionProperty(ObjectManager::class, '_instance');
+        $instanceProperty = new ReflectionProperty(ObjectManager::class, '_instance');
         $originalInstance = $instanceProperty->getValue();
         $objectManager = $this->createMock(ObjectManagerInterface::class);
         $objectManager->expects($this->never())->method('get');
         $client = $this->createMock(ClientInterface::class);
         $client->expects($this->once())->method('setTimeout')->with(10);
+        $client->expects($this->once())->method('setOption')->with(CURLOPT_SUPPRESS_CONNECT_HEADERS, true);
         $client->expects($this->once())->method('get')
             ->with('https://www.google.com/maps/embed/v1/place?key=test-key&q=Austin+TX');
         $client->expects($this->once())->method('getStatus')->willReturn(200);
@@ -116,6 +122,37 @@ class ApiKeyValidatorTest extends TestCase
             ObjectManager::setInstance($objectManager);
             $validator = new ApiKeyValidator($factory);
 
+            $this->assertSame(['responseMessage' => '', 'success' => true], $validator->validate('test-key'));
+        } finally {
+            $instanceProperty->setValue(null, $originalInstance);
+        }
+    }
+
+    public function testSubclassWithoutParentConstructorResolvesFactoryOnce(): void
+    {
+        $instanceProperty = new ReflectionProperty(ObjectManager::class, '_instance');
+        $originalInstance = $instanceProperty->getValue();
+        $client = $this->createMock(ClientInterface::class);
+        $client->expects($this->exactly(2))->method('setTimeout')->with(10);
+        $client->expects($this->exactly(2))->method('setOption')->with(CURLOPT_SUPPRESS_CONNECT_HEADERS, true);
+        $client->expects($this->exactly(2))->method('get')
+            ->with('https://www.google.com/maps/embed/v1/place?key=test-key&q=Austin+TX');
+        $client->expects($this->exactly(2))->method('getStatus')->willReturn(200);
+        $client->expects($this->never())->method('getBody');
+        $factory = $this->createMock(ClientFactory::class);
+        $factory->expects($this->exactly(2))->method('create')->willReturn($client);
+        $objectManager = $this->createMock(ObjectManagerInterface::class);
+        $objectManager->expects($this->once())->method('get')->with(ClientFactory::class)->willReturn($factory);
+
+        try {
+            ObjectManager::setInstance($objectManager);
+            $validator = new class extends ApiKeyValidator {
+                public function __construct()
+                {
+                }
+            };
+
+            $this->assertSame(['responseMessage' => '', 'success' => true], $validator->validate('test-key'));
             $this->assertSame(['responseMessage' => '', 'success' => true], $validator->validate('test-key'));
         } finally {
             $instanceProperty->setValue(null, $originalInstance);
