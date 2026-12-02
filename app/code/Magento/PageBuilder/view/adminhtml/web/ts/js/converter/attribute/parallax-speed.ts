@@ -10,23 +10,10 @@ import ConverterInterface from "../converter-interface";
 export default class ParallaxSpeed implements ConverterInterface {
     private static readonly DEFAULT = "0.5";
 
-    /**
-     * Convert value to internal format
-     *
-     * @param value string
-     * @returns {string}
-     */
     public fromDom(value: string): string {
         return value === null || value === undefined ? ParallaxSpeed.DEFAULT : value;
     }
 
-    /**
-     * Convert value to knockout format
-     *
-     * @param {string} name
-     * @param {DataObject} data
-     * @returns {string | boolean}
-     */
     public toDom(name: string, data: DataObject): string | boolean {
         const value = get<string | number>(data, name);
 

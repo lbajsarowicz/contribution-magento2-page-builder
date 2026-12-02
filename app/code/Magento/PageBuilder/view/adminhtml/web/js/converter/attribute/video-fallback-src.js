@@ -1,3 +1,7 @@
+/**
+ * Copyright 2026 Adobe
+ * All Rights Reserved.
+ */
 /*eslint-disable */
 /* jscs:disable */
 define(["Magento_PageBuilder/js/utils/object", "Magento_PageBuilder/js/converter/attribute/src"], function (_object, _src) {
@@ -14,23 +18,9 @@ define(["Magento_PageBuilder/js/utils/object", "Magento_PageBuilder/js/converter
 
     var _proto = VideoFallbackSrc.prototype;
 
-    /**
-     * Convert value to internal format
-     *
-     * @param value string
-     * @returns {string | object}
-     */
     _proto.fromDom = function fromDom(value) {
       return this.src.fromDom(value);
-    }
-    /**
-     * Convert value to knockout format
-     *
-     * @param {string} name
-     * @param {DataObject} data
-     * @returns {string | boolean}
-     */
-    ;
+    };
 
     _proto.toDom = function toDom(name, data) {
       var value = (0, _object.get)(data, name);
