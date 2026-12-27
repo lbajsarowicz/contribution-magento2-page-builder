@@ -15,17 +15,13 @@ use Magento\Catalog\Model\ResourceModel\Product\Collection;
 use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
 use Magento\CatalogWidget\Model\Rule;
 use Magento\CatalogWidget\Model\Rule\Condition\Product\CategoryConditionProcessor;
-use Magento\Framework\App\Area;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\EntityManager\MetadataPool;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
-use Magento\PageBuilder\Model\Catalog\CategoryListing\CollectionBuilder;
-use Magento\PageBuilder\Model\Catalog\CategoryListing\StoreResolver;
 use Magento\Rule\Model\Condition\Combine;
 use Magento\Rule\Model\Condition\Sql\Builder;
-use Magento\Store\Model\App\Emulation;
 use Magento\Widget\Helper\Conditions;
 use Zend_Db_Select_Exception;
 
@@ -36,8 +32,6 @@ use Zend_Db_Select_Exception;
  */
 class ProductTotals
 {
-    public const CONDITION_OPTION_CATEGORY_LISTING = 'category_listing';
-
     /**
      * @var CollectionFactory
      */
@@ -79,21 +73,6 @@ class ProductTotals
     private CategoryConditionProcessor $categoryConditionProcessor;
 
     /**
-     * @var CollectionBuilder
-     */
-    private readonly CollectionBuilder $categoryListingCollectionBuilder;
-
-    /**
-     * @var Emulation
-     */
-    private readonly Emulation $emulation;
-
-    /**
-     * @var StoreResolver
-     */
-    private readonly StoreResolver $storeResolver;
-
-    /**
      * @param CollectionFactory $productCollectionFactory
      * @param Builder $sqlBuilder
      * @param Rule $rule
@@ -102,10 +81,6 @@ class ProductTotals
      * @param MetadataPool|null $metadataPool
      * @param ResourceConnection|null $resource
      * @param CategoryConditionProcessor|null $categoryConditionProcessor
-     * @param CollectionBuilder|null $categoryListingCollectionBuilder
-     * @param Emulation|null $emulation
-     * @param StoreResolver|null $storeResolver
-     * @SuppressWarnings(PHPMD.ExcessiveParameterList)
      */
     public function __construct(
         CollectionFactory $productCollectionFactory,
@@ -115,10 +90,7 @@ class ProductTotals
         CategoryRepositoryInterface $categoryRepository,
         ?MetadataPool $metadataPool = null,
         ?ResourceConnection $resource = null,
-        ?CategoryConditionProcessor $categoryConditionProcessor = null,
-        ?CollectionBuilder $categoryListingCollectionBuilder = null,
-        ?Emulation $emulation = null,
-        ?StoreResolver $storeResolver = null
+        ?CategoryConditionProcessor $categoryConditionProcessor = null
     ) {
         $this->productCollectionFactory = $productCollectionFactory;
         $this->sqlBuilder = $sqlBuilder;
@@ -129,10 +101,6 @@ class ProductTotals
         $this->resource = $resource ?: ObjectManager::getInstance()->get(ResourceConnection::class);
         $this->categoryConditionProcessor = $categoryConditionProcessor ?: ObjectManager::getInstance()
             ->get(CategoryConditionProcessor::class);
-        $this->categoryListingCollectionBuilder = $categoryListingCollectionBuilder ?: ObjectManager::getInstance()
-            ->get(CollectionBuilder::class);
-        $this->emulation = $emulation ?: ObjectManager::getInstance()->get(Emulation::class);
-        $this->storeResolver = $storeResolver ?: ObjectManager::getInstance()->get(StoreResolver::class);
     }
 
     /**
@@ -357,33 +325,6 @@ class ProductTotals
             'total' => $enabledCount + $disabledCount,
             'disabled' => $disabledCount,
             'notVisible' => $notVisibleCount,
-        ];
-    }
-
-    /**
-     * Retrieve totals for the category listing option, counted through the storefront catalog layer
-     *
-     * All Store Views (0) and a missing store ID count for the default store view, as the stage preview renders.
-     *
-     * @param int $categoryId
-     * @param int|null $storeId
-     * @return array{total: int, disabled: int, notVisible: int}
-     */
-    public function getCategoryListingTotals(int $categoryId, ?int $storeId = null): array
-    {
-        $storeId = $this->storeResolver->resolve($storeId);
-        $this->emulation->startEnvironmentEmulation($storeId, Area::AREA_FRONTEND, true);
-
-        try {
-            $total = $this->categoryListingCollectionBuilder->build($categoryId)->getSize();
-        } finally {
-            $this->emulation->stopEnvironmentEmulation();
-        }
-
-        return [
-            'total' => (int)$total,
-            'disabled' => 0,
-            'notVisible' => 0,
         ];
     }
 }

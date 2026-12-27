@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Magento\PageBuilder\Test\Integration\Block\Catalog\Product;
 
 use Magento\Catalog\Api\CategoryRepositoryInterface;
+use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Block\Product\ListProduct;
 use Magento\Catalog\Block\Product\ProductList\Toolbar;
 use Magento\Catalog\Model\Category;
@@ -16,15 +17,15 @@ use Magento\Catalog\Model\Layer\Resolver;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
 use Magento\Catalog\Model\Product\Visibility;
+use Magento\Catalog\Model\ResourceModel\Product\Collection;
 use Magento\Catalog\Test\Fixture\Category as CategoryFixture;
 use Magento\Catalog\Test\Fixture\Product as ProductFixture;
-use Magento\CatalogInventory\Api\StockRegistryInterface;
-use Magento\Framework\Indexer\IndexerRegistry;
-use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\Registry;
 use Magento\Framework\View\LayoutInterface;
 use Magento\Indexer\Test\Fixture\Indexer as IndexerFixture;
-use Magento\PageBuilder\Model\Catalog\ProductTotals;
+use Magento\PageBuilder\Block\Catalog\Product\CategoryListing;
+use Magento\PageBuilder\Model\Catalog\CategoryListing\Totals;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\Cache;
@@ -35,6 +36,7 @@ use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use Magento\TestFramework\Fixture\DbIsolation;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\TestFramework\ObjectManager;
+use Magento\Widget\Model\Widget;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -151,8 +153,7 @@ class CategoryListingTest extends TestCase
         string $direction,
         array $expectedSkus
     ): void {
-        $blockCollection = $this->createBlock(['sort_order' => $sortOrder])->createCollection();
-        $blockCollection->load();
+        $blockCollection = $this->renderedCollection(['sort_order' => $sortOrder]);
 
         $this->assertSame($expectedSkus, $blockCollection->getColumnValues('sku'));
         $this->assertSame(
@@ -172,6 +173,29 @@ class CategoryListingTest extends TestCase
         ];
     }
 
+    #[
+        DataFixture(CategoryFixture::class, ['is_anchor' => 1], 'listed_category'),
+        DataFixture(
+            ProductFixture::class,
+            [
+                'sku' => 'pcl_listed',
+                'extension_attributes' => [
+                    'category_links' => [['category_id' => '$listed_category.id$', 'position' => 1]],
+                ],
+            ]
+        ),
+        DataFixture('Magento/ConfigurableProduct/_files/product_configurable.php'),
+        DataFixture(IndexerFixture::class),
+    ]
+    public function testListingExcludesOtherCategoriesWhenTheCatalogHasConfigurables(): void
+    {
+        $collection = $this->renderedCollection([
+            'category_id' => $this->fixtures->get('listed_category')->getId(),
+        ]);
+
+        $this->assertSame(['pcl_listed'], $collection->getColumnValues('sku'));
+    }
+
     public function testListingFollowsAChangedCategoryDefaultSortBy(): void
     {
         $categoryRepository = $this->objectManager->get(CategoryRepositoryInterface::class);
@@ -179,14 +203,14 @@ class CategoryListingTest extends TestCase
         $category->setDefaultSortBy('name');
         $categoryRepository->save($category);
 
-        $collection = $this->createBlock(['sort_order' => ''])->createCollection();
-        $collection->load();
+        $collection = $this->renderedCollection(['sort_order' => '']);
 
         $this->assertSame(['pcl_alpha', 'pcl_mike', 'pcl_yankee'], $collection->getColumnValues('sku'));
     }
 
     #[
         Config('cataloginventory/options/show_out_of_stock', 1),
+        Config('cataloginventory/options/show_out_of_stock', 1, 'store', 'default'),
         DataFixture(CategoryFixture::class, ['is_anchor' => 1], 'stock_category'),
         DataFixture(
             ProductFixture::class,
@@ -219,11 +243,10 @@ class CategoryListingTest extends TestCase
         $registry->unregister('current_category');
         $registry->register('current_category', $pageCategory);
 
-        $collection = $this->createBlock([
+        $collection = $this->renderedCollection([
             'category_id' => $this->fixtures->get('stock_category')->getId(),
             'sort_order' => 'name_ascending',
-        ])->createCollection();
-        $collection->load();
+        ]);
 
         $this->assertSame(['pcl_stock_alpha', 'pcl_stock_zulu'], $collection->getColumnValues('sku'));
         $this->assertSame($pageCategory, $registry->registry('current_category'));
@@ -248,36 +271,31 @@ class CategoryListingTest extends TestCase
             [
                 'sku' => 'pcl_cache_excluded',
                 'name' => 'PCL Cache Excluded',
+                'status' => Status::STATUS_DISABLED,
                 'extension_attributes' => [
                     'category_links' => [['category_id' => '$cache_category.id$', 'position' => 2]],
-                    'stock_item' => ['qty' => 0, 'is_in_stock' => false],
                 ],
             ]
         ),
         DataFixture(IndexerFixture::class),
     ]
-    public function testCachedListingShowsAProductThatBecomesSalable(): void
+    public function testCachedListingShowsAProductThatBecomesEnabled(): void
     {
-        if (!$this->objectManager->get(ModuleManager::class)->isEnabled('Magento_InventoryCache')) {
-            $this->markTestSkipped('Only Magento_InventoryCache flushes category-product tags on salability changes.');
-        }
-
         $categoryId = (int)$this->fixtures->get('cache_category')->getId();
 
         $warmHtml = $this->renderListing($categoryId);
         $this->assertStringContainsString('PCL Cache Listed', $warmHtml);
         $this->assertStringNotContainsString('PCL Cache Excluded', $warmHtml);
 
-        $stockRegistry = $this->objectManager->get(StockRegistryInterface::class);
-        $stockItem = $stockRegistry->getStockItemBySku('pcl_cache_excluded');
-        $stockItem->setQty(100)->setIsInStock(true);
-        $stockRegistry->updateStockItemBySku('pcl_cache_excluded', $stockItem);
-        $this->objectManager->get(IndexerRegistry::class)->get('catalogsearch_fulltext')->reindexAll();
+        $productRepository = $this->objectManager->get(ProductRepositoryInterface::class);
+        $product = $productRepository->get('pcl_cache_excluded', true, Store::DEFAULT_STORE_ID, true);
+        $product->setStatus(Status::STATUS_ENABLED);
+        $productRepository->save($product);
 
         $this->assertStringContainsString(
             'PCL Cache Excluded',
             $this->renderListing($categoryId),
-            'The salability change has to invalidate the cached listing through its cat_p_c tag.'
+            'Enabling the product has to invalidate the cached listing through its cat_p_c tag.'
         );
     }
 
@@ -303,8 +321,7 @@ class CategoryListingTest extends TestCase
     #[DataProvider('invalidProductsCountProvider')]
     public function testInvalidProductsCountListsNoProducts(mixed $productsCount): void
     {
-        $collection = $this->createBlock(['products_count' => $productsCount])->createCollection();
-        $collection->load();
+        $collection = $this->renderedCollection(['products_count' => $productsCount]);
 
         $this->assertSame([], $collection->getItems());
     }
@@ -320,17 +337,60 @@ class CategoryListingTest extends TestCase
 
     public function testTotalsCountTheListedProductsForAllStoreViews(): void
     {
-        $totals = $this->objectManager->get(ProductTotals::class)->getCategoryListingTotals($this->categoryId(), 0);
+        $totals = $this->objectManager->get(Totals::class)->getTotals($this->categoryId(), 0);
 
         $this->assertSame(['total' => 4, 'disabled' => 0, 'notVisible' => 0], $totals);
     }
 
     public function testMissingCategoryProducesAnEmptyCollection(): void
     {
-        $collection = $this->createBlock(['category_id' => 999999])->createCollection();
-        $collection->load();
+        $collection = $this->renderedCollection(['category_id' => 999999]);
 
         $this->assertSame([], $collection->getItems());
+    }
+
+    public function testListingIsLimitedToTheProductsCountOfTheCategory(): void
+    {
+        $html = $this->renderListing($this->categoryId(), self::PRODUCTS_COUNT);
+
+        $this->assertSame(self::PRODUCTS_COUNT, substr_count($html, 'class="product-item"'));
+    }
+
+    public function testAdminStoreRendersNothing(): void
+    {
+        $categoryId = $this->categoryId();
+        $storeManager = $this->objectManager->get(StoreManagerInterface::class);
+        $currentStoreId = $storeManager->getStore()->getId();
+        $this->assertNotSame('', trim($this->renderListing($categoryId)));
+
+        $storeManager->setCurrentStore(Store::ADMIN_CODE);
+        try {
+            $html = $this->renderListing($categoryId);
+        } finally {
+            $storeManager->setCurrentStore($currentStoreId);
+        }
+
+        $this->assertSame('', trim($html));
+    }
+
+    #[AppArea('adminhtml')]
+    public function testListingIsNotOfferedInTheWidgetPickers(): void
+    {
+        $widgets = $this->objectManager->create(Widget::class);
+
+        $this->assertNotNull($widgets->getWidgetByClassType(CategoryListing::class));
+        $this->assertNotContains(CategoryListing::class, array_column($widgets->getWidgetsArray(), 'type'));
+    }
+
+    /**
+     * Collection the block hands to its template, which plugins on createCollection() must not replace
+     */
+    private function renderedCollection(array $data): Collection
+    {
+        $block = $this->createBlock($data);
+        $block->toHtml();
+
+        return $block->getProductCollection()->load();
     }
 
     private function createBlock(array $data): CategoryListing
@@ -347,7 +407,7 @@ class CategoryListingTest extends TestCase
         return $this->objectManager->create(CategoryListing::class, ['data' => array_filter($data, 'is_scalar')]);
     }
 
-    private function renderListing(int $categoryId): string
+    private function renderListing(int $categoryId, int $productsCount = 5): string
     {
         return $this->objectManager->get(LayoutInterface::class)
             ->createBlock(
@@ -356,7 +416,7 @@ class CategoryListingTest extends TestCase
                 [
                     'data' => [
                         'category_id' => $categoryId,
-                        'products_count' => 5,
+                        'products_count' => $productsCount,
                         'template' => 'Magento_CatalogWidget::product/widget/content/grid.phtml',
                     ],
                 ]

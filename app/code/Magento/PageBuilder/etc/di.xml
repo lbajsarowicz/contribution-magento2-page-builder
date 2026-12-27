@@ -230,9 +230,10 @@
             <argument name="productCollectionFactory" xsi:type="object">pageBuilderProductCollectionFactory</argument>
         </arguments>
     </type>
-    <type name="Magento\PageBuilder\Block\Catalog\Product\CategoryListing">
-        <plugin name="pagebuilder_product_list" disabled="true"/>
-        <plugin name="configurable_product_widget_product_list" disabled="true"/>
+    <type name="Magento\Widget\Model\Widget">
+        <plugin name="pagebuilder_hide_category_listing_widget"
+                type="Magento\PageBuilder\Plugin\Widget\Model\HideCategoryListingWidget"
+                sortOrder="10"/>
     </type>
     <type name="Magento\PageBuilder\Model\Catalog\CategoryListing\CollectionBuilder">
         <arguments>

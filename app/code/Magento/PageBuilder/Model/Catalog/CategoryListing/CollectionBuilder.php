@@ -20,6 +20,7 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Registry;
 use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Store\Model\ScopeInterface;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 
 /**
@@ -78,6 +79,7 @@ class CollectionBuilder
     /**
      * Build the product collection a category page would render for the given category
      *
+     * The admin store has no storefront listing, so it lists no products.
      * A null page size leaves the collection unlimited for counting; a non-positive page size lists no products.
      * A sort order outside SORT_ORDERS, including an empty one, applies the category default sorting.
      *
@@ -93,7 +95,8 @@ class CollectionBuilder
         ?AbstractBlock $block = null
     ): Collection {
         $storeId = (int)$this->storeManager->getStore()->getId();
-        $category = $pageSize === null || $pageSize > 0 ? $this->getCategory($categoryId, $storeId) : null;
+        $isListable = $storeId !== Store::DEFAULT_STORE_ID && ($pageSize === null || $pageSize > 0);
+        $category = $isListable ? $this->getCategory($categoryId, $storeId) : null;
 
         if ($category === null) {
             return $this->productCollectionFactory->create()->addIdFilter([0]);
