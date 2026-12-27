@@ -437,6 +437,9 @@
                     <item name="muted" xsi:type="string">muted</item>
                     <item name="src" xsi:type="string">src</item>
                 </item>
+                <item name="img" xsi:type="array">
+                    <item name="loading" xsi:type="string">loading</item>
+                </item>
                 <item name="style" xsi:type="array">
                     <item name="data-style-id" xsi:type="string">data-style-id</item>
                 </item>
