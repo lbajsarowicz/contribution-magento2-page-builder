@@ -8,12 +8,15 @@ declare(strict_types=1);
 
 namespace Magento\PageBuilder\Controller\Adminhtml\Stage;
 
+use Magento\Catalog\Api\CategoryRepositoryInterface;
 use Magento\Catalog\Model\Category;
 use Magento\Catalog\Test\Fixture\Category as CategoryFixture;
 use Magento\Catalog\Test\Fixture\Product as ProductFixture;
 use Magento\Framework\App\Config\MutableScopeConfigInterface;
 use Magento\Framework\App\Http;
 use Magento\Framework\App\Request\Http as HttpRequest;
+use Magento\Framework\App\RequestInterface;
+use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\Indexer\IndexerRegistry;
 use Magento\Framework\Locale\ResolverInterface;
@@ -79,6 +82,7 @@ class PreviewCategoryListingTest extends AbstractBackendController
                 'extension_attributes' => ['category_links' => [['category_id' => '$category.id$', 'position' => 2]]],
             ]
         ),
+        DataFixture(IndexerFixture::class),
     ]
     public function testAllStoreViewsPreviewUsesTheDefaultStoreViewCategoryValues(): void
     {
@@ -90,6 +94,7 @@ class PreviewCategoryListingTest extends AbstractBackendController
         $category->setIsActive(1)->setDefaultSortBy('name');
         $category->getResource()->saveAttribute($category, 'is_active');
         $category->getResource()->saveAttribute($category, 'default_sort_by');
+        $this->_objectManager->removeSharedInstance(CategoryRepositoryInterface::class, true);
         $this->reindex();
 
         $content = $this->renderPreview($categoryId, '0');
@@ -193,7 +198,9 @@ class PreviewCategoryListingTest extends AbstractBackendController
     private function requestTotals(int $categoryId, string $storeId): int
     {
         $this->_objectManager->removeSharedInstance(Http::class);
-        $this->_objectManager->removeSharedInstance(HttpRequest::class);
+        $this->_objectManager->removeSharedInstance(RequestInterface::class, true);
+        $this->_objectManager->removeSharedInstance(ResponseInterface::class, true);
+        $this->_response = null;
         $this->resetRequest();
         $this->getRequest()
             ->setMethod(HttpRequest::METHOD_POST)
@@ -249,7 +256,13 @@ class PreviewCategoryListingTest extends AbstractBackendController
     private function reindex(): void
     {
         $indexerRegistry = $this->_objectManager->get(IndexerRegistry::class);
-        foreach (['catalog_category_product', 'catalog_product_price', 'catalogsearch_fulltext'] as $indexerId) {
+        $indexerIds = [
+            'cataloginventory_stock',
+            'catalog_category_product',
+            'catalog_product_price',
+            'catalogsearch_fulltext',
+        ];
+        foreach ($indexerIds as $indexerId) {
             $indexerRegistry->get($indexerId)->reindexAll();
         }
     }

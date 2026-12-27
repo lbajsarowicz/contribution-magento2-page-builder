@@ -76,39 +76,6 @@ class CategoryListingTest extends TestCase
         $block->getBaseCollection();
     }
 
-    public function testCategoryIsResolvedFromTheWidgetChooserIdPath(): void
-    {
-        $collection = $this->createStub(Collection::class);
-        $block = $this->createBlock([
-            'id_path' => 'category/42',
-            'category_id' => '',
-            'products_count' => '8',
-        ]);
-
-        $this->collectionBuilder->expects($this->once())
-            ->method('build')
-            ->with(42, null, 8, $block)
-            ->willReturn($collection);
-
-        $this->assertSame($collection, $block->createCollection());
-    }
-
-    public function testCategoryIdTakesPrecedenceOverIdPath(): void
-    {
-        $block = $this->createBlock([
-            'id_path' => 'category/7',
-            'category_id' => '42',
-            'products_count' => '8',
-        ]);
-
-        $this->collectionBuilder->expects($this->once())
-            ->method('build')
-            ->with(42, null, 8, $block)
-            ->willReturn($this->createStub(Collection::class));
-
-        $block->createCollection();
-    }
-
     #[DataProvider('invalidProductsCountProvider')]
     public function testInvalidProductsCountRequestsNoProducts(mixed $productsCount): void
     {
@@ -132,12 +99,11 @@ class CategoryListingTest extends TestCase
         ];
     }
 
-    #[DataProvider('identityBlockDataProvider')]
-    public function testIdentitiesContainTheCategoryAndCategoryProductTags(array $data): void
+    public function testIdentitiesContainTheCategoryAndCategoryProductTags(): void
     {
         $collection = $this->createStub(Collection::class);
         $collection->method('getIterator')->willReturn(new \ArrayIterator([]));
-        $block = $this->createBlock($data + ['products_count' => '8']);
+        $block = $this->createBlock(['category_id' => '42', 'products_count' => '8']);
         $block->setProductCollection($collection);
         $this->collectionBuilder->expects($this->never())->method('build');
 
@@ -145,14 +111,6 @@ class CategoryListingTest extends TestCase
 
         $this->assertContains(Category::CACHE_TAG . '_42', $identities);
         $this->assertContains(Product::CACHE_PRODUCT_CATEGORY_TAG . '_42', $identities);
-    }
-
-    public static function identityBlockDataProvider(): array
-    {
-        return [
-            'page builder category' => [['category_id' => '42']],
-            'widget chooser category' => [['id_path' => 'category/42']],
-        ];
     }
 
     private function createBlock(array $data): CategoryListing

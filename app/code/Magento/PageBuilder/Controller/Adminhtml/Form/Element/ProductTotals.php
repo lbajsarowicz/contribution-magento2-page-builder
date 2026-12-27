@@ -12,14 +12,16 @@ use Exception;
 use Magento\Backend\App\Action\Context;
 use Magento\CatalogWidget\Controller\Adminhtml\Product\Widget;
 use Magento\Framework\App\Action\HttpPostActionInterface;
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Controller\Result\JsonFactory;
-use Magento\PageBuilder\Model\Catalog\ProductTotals as TotalsModel;
+use Magento\PageBuilder\Model\Catalog\CategoryListing\Totals as CategoryListingTotals;
 
 /**
  * Returns the number of products that match the provided conditions
  */
 class ProductTotals extends Widget implements HttpPostActionInterface
 {
+    private const CONDITION_OPTION_CATEGORY_LISTING = 'category_listing';
 
     /**
      * @var \Magento\PageBuilder\Model\Catalog\ProductTotals
@@ -32,17 +34,26 @@ class ProductTotals extends Widget implements HttpPostActionInterface
     private $jsonFactory;
 
     /**
+     * @var CategoryListingTotals
+     */
+    private readonly CategoryListingTotals $categoryListingTotals;
+
+    /**
      * @param Context $context
      * @param \Magento\PageBuilder\Model\Catalog\ProductTotals $productTotals
      * @param JsonFactory $jsonFactory
+     * @param CategoryListingTotals|null $categoryListingTotals
      */
     public function __construct(
         Context $context,
         \Magento\PageBuilder\Model\Catalog\ProductTotals $productTotals,
-        JsonFactory $jsonFactory
+        JsonFactory $jsonFactory,
+        ?CategoryListingTotals $categoryListingTotals = null
     ) {
         $this->jsonFactory = $jsonFactory;
         $this->productTotals = $productTotals;
+        $this->categoryListingTotals = $categoryListingTotals
+            ?: ObjectManager::getInstance()->get(CategoryListingTotals::class);
         parent::__construct($context);
     }
 
@@ -54,9 +65,9 @@ class ProductTotals extends Widget implements HttpPostActionInterface
         $request = $this->getRequest();
 
         try {
-            if ($request->getParam('conditionOption') === TotalsModel::CONDITION_OPTION_CATEGORY_LISTING) {
+            if ($request->getParam('conditionOption') === self::CONDITION_OPTION_CATEGORY_LISTING) {
                 $storeId = $request->getParam('storeId');
-                $response = $this->productTotals->getCategoryListingTotals(
+                $response = $this->categoryListingTotals->getTotals(
                     (int)$request->getParam('categoryId'),
                     $storeId === null || $storeId === '' ? null : (int)$storeId
                 );

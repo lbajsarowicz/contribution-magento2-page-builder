@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magento\PageBuilder\Block\Catalog\Product;
 
+use Magento\Catalog\Block\Product\AbstractProduct;
 use Magento\Catalog\Block\Product\Context;
 use Magento\Catalog\Model\Category;
 use Magento\Catalog\Model\Product;
@@ -94,6 +95,21 @@ class CategoryListing extends ProductsList
     }
 
     /**
+     * Render the listing collection without calling createCollection()
+     *
+     * Plugins on ProductsList::createCollection() rebuild the collection from getAllIds(), which returns every product
+     * for a search collection. Disabling them for this class in di.xml has no effect on compiled interceptors.
+     *
+     * @return $this
+     */
+    protected function _beforeToHtml()
+    {
+        $this->setProductCollection($this->getBaseCollection());
+
+        return AbstractProduct::_beforeToHtml();
+    }
+
+    /**
      * @inheritdoc
      */
     public function createCollection()
@@ -149,25 +165,17 @@ class CategoryListing extends ProductsList
     }
 
     /**
-     * Category to list, from the Page Builder parameter or from the widget chooser value
+     * Category to list
      */
     private function resolveCategoryId(): int
     {
-        $categoryId = $this->getData('category_id');
-
-        if (!empty($categoryId)) {
-            return (int)$categoryId;
-        }
-
-        $idPath = explode('/', (string)$this->getData('id_path'));
-
-        return isset($idPath[1]) ? (int)$idPath[1] : 0;
+        return (int)$this->getData('category_id');
     }
 
     /**
      * Number of products to list; zero for a value that is not a positive integer
      */
-    private function getPageSize(): int
+    protected function getPageSize(): int
     {
         $productsCount = filter_var($this->getProductsCount(), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 

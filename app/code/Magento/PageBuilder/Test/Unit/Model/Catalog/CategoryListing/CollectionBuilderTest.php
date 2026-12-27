@@ -22,6 +22,7 @@ use Magento\Framework\Registry;
 use Magento\Framework\View\Element\AbstractBlock;
 use Magento\PageBuilder\Model\Catalog\CategoryListing\CollectionBuilder;
 use Magento\Store\Api\Data\StoreInterface;
+use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -93,6 +94,11 @@ class CollectionBuilderTest extends TestCase
     private array $eventData = [];
 
     /**
+     * @var int
+     */
+    private int $storeId = self::STORE_ID;
+
+    /**
      * @var CollectionBuilder
      */
     private CollectionBuilder $builder;
@@ -108,7 +114,7 @@ class CollectionBuilderTest extends TestCase
         $this->registry = new Registry();
 
         $store = $this->createStub(StoreInterface::class);
-        $store->method('getId')->willReturn(self::STORE_ID);
+        $store->method('getId')->willReturnCallback(fn (): int => $this->storeId);
         $storeManager = $this->createStub(StoreManagerInterface::class);
         $storeManager->method('getStore')->willReturn($store);
 
@@ -301,6 +307,23 @@ class CollectionBuilderTest extends TestCase
         }
 
         $this->assertNull($this->registry->registry('current_category'));
+    }
+
+    #[DataProvider('adminStorePageSizeProvider')]
+    public function testAdminStoreReturnsAnEmptyCollection(?int $pageSize): void
+    {
+        $this->storeId = Store::DEFAULT_STORE_ID;
+        $emptyCollection = $this->createMock(Collection::class);
+        $emptyCollection->expects($this->once())->method('addIdFilter')->with([0])->willReturnSelf();
+        $this->productCollectionFactory->method('create')->willReturn($emptyCollection);
+        $this->layerFactory->expects($this->never())->method('create');
+
+        $this->assertSame($emptyCollection, $this->builder->build(self::CATEGORY_ID, null, $pageSize));
+    }
+
+    public static function adminStorePageSizeProvider(): array
+    {
+        return ['limited' => [8], 'unlimited' => [null]];
     }
 
     public function testMissingCategoryReturnsAnEmptyCollection(): void

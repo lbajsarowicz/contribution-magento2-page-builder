@@ -649,6 +649,11 @@
         <plugin name="pagebuilder_clear_editor_config_cache"
                 type="Magento\PageBuilder\Plugin\ClearEditorConfigCache" sortOrder="10"/>
     </type>
+    <type name="Magento\Widget\Model\Widget">
+        <plugin name="pagebuilder_hide_category_listing_widget"
+                type="Magento\PageBuilder\Plugin\Widget\Model\HideCategoryListingWidget"
+                sortOrder="10"/>
+    </type>
     <type name="Magento\CatalogWidget\Block\Product\ProductsList">
         <plugin name="pagebuilder_product_list" type="Magento\PageBuilder\Plugin\Catalog\Block\Product\ProductsListPlugin" sortOrder="1"/>
     </type>
